@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
 from threading import Lock
-from typing import Any, Literal, TypeVar
+from typing import Any, ClassVar, Literal, TypeVar
 
 from jinja2 import Template
 from jinja2.exceptions import UndefinedError
@@ -68,7 +68,10 @@ def read_grub_cfg(pxe_config_template: str | None = None) -> str:
 		return data
 
 
-def cmdline_param_to_string(name: str, values: list[str] | str | list[bool] | bool) -> str | None:
+CmdlineParamValue = list[str] | str | list[bool] | list[str | bool] | bool
+
+
+def cmdline_param_to_string(name: str, values: CmdlineParamValue) -> str | None:
 	values_ = [v for v in values] if isinstance(values, list) else [values]
 
 	if values_ and isinstance(values_[0], bool):
@@ -160,7 +163,7 @@ class TemplateContextProductPropertyState(TemplateContextConfigState):
 	pass
 
 
-T = TypeVar("T", bound="TemplateContextStates")
+T = TypeVar("T", bound="TemplateContextConfigState")
 
 
 class TemplateContextStates(dict[str, T]):
@@ -171,7 +174,7 @@ class TemplateContextStates(dict[str, T]):
 	def get_by_prefix(self, prefix: str) -> dict[str, T]:
 		return {key: value for key, value in self.items() if key.startswith(prefix)}
 
-	def cmdline(self: T, pattern: list[str] | str | None = None, remove_prefix: list[str] | str | None = None) -> str:
+	def cmdline(self, pattern: list[str] | str | None = None, remove_prefix: list[str] | str | None = None) -> str:
 		"""
 		Generate Linux command line parameters from states.
 		Optionally filter states by patterns (fnmatch).
@@ -185,8 +188,7 @@ class TemplateContextStates(dict[str, T]):
 				continue
 			if remove_prefix:
 				for prefix in remove_prefix:
-					if name.startswith(prefix):
-						name = name[len(prefix) :]
+					name = name.removeprefix(prefix)
 			string = cmdline_param_to_string(name, state.values)
 			if string:
 				cmdline.append(string)
@@ -194,12 +196,12 @@ class TemplateContextStates(dict[str, T]):
 		return " ".join(cmdline)
 
 
-class TemplateContextConfigStates(TemplateContextStates):
+class TemplateContextConfigStates(TemplateContextStates[TemplateContextConfigState]):
 	def __missing__(self, config_id: str) -> TemplateContextConfigState:
 		return TemplateContextConfigState(id=config_id, _exists=False)
 
 
-class TemplateContextProductPropertyStates(TemplateContextStates):
+class TemplateContextProductPropertyStates(TemplateContextStates[TemplateContextProductPropertyState]):
 	def __missing__(self, config_id: str) -> TemplateContextProductPropertyState:
 		return TemplateContextProductPropertyState(id=config_id, _exists=False)
 
@@ -221,17 +223,17 @@ class TemplateContextGrub:
 
 @dataclass
 class TemplateContextOpsiLinuxBootimage:
-	CMDLINE_PARAM_POSITION = {
+	CMDLINE_PARAM_POSITION: ClassVar[dict[str, int]] = {
 		"quiet": 1,
 		"splash": 2,
 		"loglevel": 3,
 	}
 	_context: TemplateContext
-	additional_cmdline_params: dict[str, list[str] | str | list[bool] | bool] = field(default_factory=dict)
+	additional_cmdline_params: dict[str, CmdlineParamValue] = field(default_factory=dict)
 
 	def cmdline(
 		self,
-		additional_params: dict[str, list[str] | str | list[bool] | bool] | None = None,
+		additional_params: dict[str, CmdlineParamValue] | None = None,
 		config_id_prefix: str | None = "netboot.linux-bootimage.cmdline",
 	) -> str:
 		"""
@@ -239,7 +241,7 @@ class TemplateContextOpsiLinuxBootimage:
 		Additional command line parameters can be set in `additional_cmdline_params` and will override
 		any config state with the same name.
 		"""
-		params: dict[str, list[str] | str | list[bool] | bool] = {}
+		params: dict[str, CmdlineParamValue] = {}
 
 		service = self._context.config_states["clientconfig.configserver.url"].str_value
 		if service:
@@ -262,7 +264,6 @@ class TemplateContextOpsiLinuxBootimage:
 
 		if config_id_prefix:
 			config_id_prefix = f"{config_id_prefix.rstrip('.')}."
-			self._context.config_states.cmdline
 			for key, config_state in self._context.config_states.get_by_prefix(config_id_prefix).items():
 				param_name = key.removeprefix(config_id_prefix).lstrip(".")
 				if param_name == "pwh":
@@ -385,7 +386,7 @@ def get_template_context(
 	context.config_states = TemplateContextConfigStates(
 		{
 			config_id: TemplateContextConfigState(id=config_id, values=values)
-			for config_id, values in service.configState_getValues(  # ty: ignore[unresolved-attribute]
+			for config_id, values in service.configState_getValues(  # ty: ignore[missing-attribute]
 				config_ids=["clientconfig.configserver.url", "netboot.*"], object_ids=[host.id]
 			)
 			.get(host.id, {})
@@ -396,7 +397,7 @@ def get_template_context(
 		context.product_property_states = TemplateContextProductPropertyStates(
 			{
 				product_property_id: TemplateContextProductPropertyState(id=product_property_id, values=values)
-				for product_property_id, values in service.productPropertyState_getValues(  # ty: ignore[unresolved-attribute]
+				for product_property_id, values in service.productPropertyState_getValues(  # ty: ignore[missing-attribute]
 					product_ids=[product.id], object_ids=[host.id]
 				)
 				.get(host.id, {})

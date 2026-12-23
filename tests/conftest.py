@@ -6,9 +6,9 @@
 import grp
 import os
 import pwd
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Generator
 from unittest.mock import patch
 
 import pytest
@@ -17,14 +17,14 @@ from opsipxeconfd.template import template_cache
 
 
 @pytest.fixture(autouse=True)
-def set_tmp_path(tmp_path: Path) -> Generator[None, None, None]:
+def set_tmp_path(tmp_path: Path) -> Generator[None]:
 	opsi_conf = tmp_path / "opsi.conf"
 
 	primary_group_name = grp.getgrgid(pwd.getpwuid(os.getuid()).pw_gid).gr_name
 	opsi_conf.write_text(f'[groups]\nadmingroup = "{primary_group_name}"\n')
 
 	@contextmanager
-	def mock_pid_file(pid_file_path: str) -> Generator[None, None, None]:
+	def mock_pid_file(pid_file_path: str) -> Generator[None]:
 		# Mock function to avoid actual file operations
 		yield
 
@@ -39,7 +39,7 @@ def set_tmp_path(tmp_path: Path) -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def clear_cache() -> Generator[None, None, None]:
+def clear_cache() -> Generator[None]:
 	# Clear template cache before each test
 	template_cache.clear()
 	yield

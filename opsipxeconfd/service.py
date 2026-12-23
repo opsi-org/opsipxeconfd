@@ -7,9 +7,9 @@ import json
 import os
 import subprocess
 import threading
+from collections.abc import Callable
 from functools import lru_cache
 from time import sleep
-from typing import Callable
 
 from opsi.exception import OpsiServiceAuthenticationError, OpsiServiceError, OpsiServiceVerificationError
 from opsi.logging import get_logger, secret_filter
@@ -29,11 +29,11 @@ def get_opsiconfd_config() -> dict[str, str]:
 	try:
 		proc = subprocess.run(["opsiconfd", "get-config"], shell=False, check=True, capture_output=True, text=True, encoding="utf-8")
 		for attr, value in json.loads(proc.stdout).items():
-			if attr in config.keys() and value is not None:
+			if attr in config and value is not None:
 				config[attr] = value
 				if attr == "ssl_server_key_passphrase":
 					secret_filter.add_secrets(value)
-	except Exception as err:
+	except Exception as err:  # noqa: BLE001
 		logger.debug("Failed to get opsiconfd config %s", err)
 	return config
 
@@ -77,8 +77,8 @@ class CallbackDebouncer(threading.Thread):
 				)
 				try:
 					self._callback()
-				except Exception as err:
-					logger.error("CallbackDebouncer callback error: %s", err, exc_info=True)
+				except Exception:
+					logger.exception("CallbackDebouncer callback error")
 				self._triggered = False
 
 
@@ -101,9 +101,12 @@ class PXEConfigMessagebusListener(MessagebusListener):
 			if (message.data.get("id") or "").startswith("netboot."):
 				self.netboot_config_changed()
 
-		elif message.event in ("configState_created", "configState_updated", "configState_deleted"):
-			if (message.data.get("configId") or "").startswith("netboot.") and message.data.get("objectId", "") == get_depot_id():
-				self.netboot_config_changed()
+		elif (
+			message.event in ("configState_created", "configState_updated", "configState_deleted")
+			and (message.data.get("configId") or "").startswith("netboot.")
+			and message.data.get("objectId", "") == get_depot_id()
+		):
+			self.netboot_config_changed()
 
 
 @lru_cache
@@ -146,7 +149,7 @@ def get_service_connection() -> ServiceClient:
 			logger.notice("Connecting to OPSI Service at %r (attempt %d)", service.base_url, attempt)
 			service.connect()
 			break
-		except (OpsiServiceAuthenticationError, OpsiServiceVerificationError):
+		except OpsiServiceAuthenticationError, OpsiServiceVerificationError:
 			raise
 		except OpsiServiceError as err:
 			message = f"Failed to connect to OPSI Service at {service.base_url!r}: {err}"

@@ -23,9 +23,8 @@ def running_in_docker() -> bool:
 			return "kthreadd" not in file.read()
 	except FileNotFoundError:
 		return True
-	except Exception:
-		pass
-	return False
+	except OSError:
+		return False
 
 
 def setup_files() -> None:
@@ -73,7 +72,7 @@ def setup_grub_cfg() -> None:
 		depot_id = get_depot_id()
 		service = get_service_connection()
 		try:
-			depot: OpsiDepotserver = service.host_getObjects(id=depot_id)[0]  # ty: ignore[unresolved-attribute]
+			depot: OpsiDepotserver = service.host_getObjects(id=depot_id)[0]  # ty: ignore[missing-attribute]
 		except IndexError:
 			raise RuntimeError(f"Depot {depot_id!r} not found") from None
 

@@ -3,14 +3,13 @@
 # All rights reserved.
 # License: AGPL-3.0-only
 
-from typing import Dict
 
 from opsi.logging import DEFAULT_COLORED_FORMAT, DEFAULT_FORMAT, LOG_NONE, handle_log_exception, logging_config
 
 from opsipxeconfd import LOG_FILE
 
 
-def init_logging(config: Dict) -> None:
+def init_logging(config: dict) -> None:
 	"""
 	Initializes logging for opsipxeconfd.
 
@@ -36,5 +35,5 @@ def init_logging(config: Dict) -> None:
 			file_rotate_max_bytes=config.get("maxLogSize", 0) * 1000 * 1000,
 			file_rotate_backup_count=config.get("keepRotatedLogs", 0),
 		)
-	except Exception as err:
+	except Exception as err:  # noqa: BLE001
 		handle_log_exception(err)

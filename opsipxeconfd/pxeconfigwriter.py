@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import shutil
 import time
+from collections.abc import Callable
 from pathlib import Path
 from threading import Event, Thread
-from typing import Callable
 
 from inotify.adapters import Inotify
 from opsi.logging import get_logger, log_context
@@ -64,7 +64,7 @@ class PXEConfigWriter(Thread):
 			try:
 				self._run()
 			except Exception as err:
-				logger.error(err, exc_info=True)
+				logger.exception("PXEConfigWriter failed")
 				self.error = err
 			self.ready_event.set()
 			self.stopped_event.set()
@@ -93,7 +93,7 @@ class PXEConfigWriter(Thread):
 			try:
 				shutil.chown(pxefile, -1, opsi_config.get("groups", "admingroup"))
 				pxefile.chmod(0o644)
-			except Exception as err:
+			except Exception as err:  # noqa: BLE001
 				logger.error("Failed to set permissions on '%s': %s", pxefile, err)
 
 			logger.debug("Watching config file '%s' for read with inotify", pxefile)
@@ -114,7 +114,7 @@ class PXEConfigWriter(Thread):
 		for pxefile in self.pxefiles:
 			try:
 				inotify.remove_watch(str(pxefile))
-			except Exception as err:
+			except Exception as err:  # noqa: BLE001
 				logger.error("Failed to remove inotify watch for '%s': %s", pxefile, err)
 
 		if file_accessed:
@@ -127,7 +127,7 @@ class PXEConfigWriter(Thread):
 				logger.info("Deleting config file '%s'", pxefile)
 				try:
 					pxefile.unlink()
-				except Exception as err:
+				except Exception as err:  # noqa: BLE001
 					logger.error("Failed to delete config file '%s': %s", pxefile, err)
 			else:
 				logger.info("Config file '%s' already deleted", pxefile)

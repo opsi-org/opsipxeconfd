@@ -8,13 +8,14 @@ import sys
 import threading
 from argparse import ArgumentDefaultsHelpFormatter, Namespace
 from collections import OrderedDict
+from collections.abc import Generator
 from contextlib import closing, contextmanager
 from io import StringIO
 from signal import SIGHUP, SIGINT, SIGTERM, signal
 from socket import AF_UNIX, SOCK_STREAM, socket
 from time import sleep
 from types import FrameType
-from typing import Any, Generator
+from typing import Any
 
 from configargparse import ArgParser, ConfigFileParser
 from opsi import __version__ as python_opsi_version
@@ -31,7 +32,7 @@ logger = get_logger()
 
 
 @contextmanager
-def create_unix_socket(port: str, timeout: float = 5.0) -> Generator[socket, None, None]:
+def create_unix_socket(port: str, timeout: float = 5.0) -> Generator[socket]:
 	logger.notice("Creating unix socket %s", port)
 	_socket = socket(AF_UNIX, SOCK_STREAM)
 	_socket.settimeout(timeout)
@@ -125,7 +126,7 @@ def parse_args(parse_config_file: bool = True) -> Namespace:
 		env_var="OPSIPXECONFD_LOG_LEVEL",
 		type=int,
 		default=5,
-		choices=range(0, 10),
+		choices=range(10),
 		dest="logLevel",
 		help="Set the general log level."
 		+ "0: nothing, 1: essential, 2: critical, 3: errors, 4: warnings, 5: notices"
@@ -155,7 +156,7 @@ def parse_args(parse_config_file: bool = True) -> Namespace:
 		env_var="OPSIPXECONFD_LOG_LEVEL_FILE",
 		type=int,
 		default=4,
-		choices=range(0, 10),
+		choices=range(10),
 		dest="logLevelFile",
 		help="Set the log level for logfiles."
 		+ "0: nothing, 1: essential, 2: critical, 3: errors, 4: warnings, 5: notices"
@@ -166,7 +167,7 @@ def parse_args(parse_config_file: bool = True) -> Namespace:
 		env_var="OPSIPXECONFD_LOG_LEVEL_STDERR",
 		type=int,
 		default=4,
-		choices=range(0, 10),
+		choices=range(10),
 		dest="logLevelStderr",
 		help="Set the log level for stderr."
 		+ "0: nothing, 1: essential, 2: critical, 3: errors, 4: warnings, 5: notices"
@@ -280,19 +281,18 @@ class OpsipxeconfdInit:
 			if self.config["daemon"]:
 				self.daemonize()
 
-			with log_context({"instance": "opsipxeconfd start"}):
-				with pid_file(PID_FILE):
-					setup()
-					self._opsipxeconfd = Opsipxeconfd(self.config)
-					self._opsipxeconfd.start()
+			with log_context({"instance": "opsipxeconfd start"}), pid_file(PID_FILE):
+				setup()
+				self._opsipxeconfd = Opsipxeconfd(self.config)
+				self._opsipxeconfd.start()
+				sleep(1)
+				while self._opsipxeconfd.is_running():
 					sleep(1)
-					while self._opsipxeconfd.is_running():
-						sleep(1)
-					self._opsipxeconfd.join(30)
-					if self._opsipxeconfd.error:
-						print(f"ERROR: {self._opsipxeconfd.error}")
-						sys.exit(1)
-					sys.exit(0)
+				self._opsipxeconfd.join(30)
+				if self._opsipxeconfd.error:
+					print(f"ERROR: {self._opsipxeconfd.error}")
+					sys.exit(1)
+				sys.exit(0)
 		else:
 			with log_context({"instance": " ".join(["opsipxeconfd", self.config["command"]])}):
 				command = assemble_command(self.config)

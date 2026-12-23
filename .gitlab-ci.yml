@@ -1,4 +1,4 @@
-image: docker.uib.gmbh/opsi/dev/pybuilder:deb9
+image: docker.uib.gmbh/opsi/dev/opsi-builder:deb9
 
 stages:
   - test
@@ -8,7 +8,8 @@ stages:
 lint-and-pytest:
   stage: test
   tags:
-    - docker-x64
+    - docker
+    - x64
   script:
     - export UV_PYTHON="3.14"
     - export UV_PYTHON_PREFERENCE="only-managed"
@@ -21,7 +22,8 @@ lint-and-pytest:
 build:linux-x64:
   stage: build
   tags:
-    - docker-x64
+    - docker
+    - x64
   script:
     - export UV_PYTHON="3.14"
     - export UV_PYTHON_PREFERENCE="only-managed"
@@ -44,7 +46,8 @@ build:linux-x64:
 build:linux-arm64:
   stage: build
   tags:
-    - docker-arm64
+    - docker
+    - arm64
   script:
     - export UV_PYTHON="3.14"
     - export UV_PYTHON_PREFERENCE="only-managed"
@@ -65,7 +68,8 @@ build:linux-arm64:
 
 publish:obs_ext:
   tags:
-    - docker-x64
+    - docker
+    - x64
   stage: publish
   script:
     - opsi-dev-cli self upgrade

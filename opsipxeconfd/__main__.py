@@ -18,7 +18,7 @@ else:
 	if package_base in sys.path:
 		sys.path.remove(package_base)
 
-from opsipxeconfd.opsipxeconfdinit import OpsipxeconfdInit  # noqa: E402
+from opsipxeconfd.opsipxeconfdinit import OpsipxeconfdInit
 
 logger = get_logger()
 
@@ -37,7 +37,7 @@ def main() -> None:
 		print("Interrupted", file=sys.stderr)
 		sys.exit(1)
 	except Exception as err:
-		logger.error(err, exc_info=True)
+		logger.exception("Unexpected error")
 		print(f"ERROR: {err}", file=sys.stderr)
 		sys.exit(1)
 

@@ -356,30 +356,22 @@ def test_TemplateContext_product_property_state_cmdline() -> None:
 
 	def mock_get_service_connection() -> ServiceClient:
 		client = ServiceClient()
-		setattr(
-			client,
-			"productPropertyState_getValues",
-			lambda **kwargs: {
-				host_id: {
-					product_id: {
-						"nosmp": [True],
-						"nobench": [False],
-						"nobigstatus": [True],
-						"screen.mode": ["1024 x 768"],
-						"screen.rhs-up": [True],
-						"screen.vhs-up": [False],
-						"usbinit": [""],
-						"console": [],
-						"keyboard": ["legacy", "usb"],
-					}
+		client.productPropertyState_getValues = lambda **kwargs: {  # ty: ignore[missing-attribute]
+			host_id: {
+				product_id: {
+					"nosmp": [True],
+					"nobench": [False],
+					"nobigstatus": [True],
+					"screen.mode": ["1024 x 768"],
+					"screen.rhs-up": [True],
+					"screen.vhs-up": [False],
+					"usbinit": [""],
+					"console": [],
+					"keyboard": ["legacy", "usb"],
 				}
-			},
-		)
-		setattr(
-			client,
-			"configState_getValues",
-			lambda **kwargs: {},
-		)
+			}
+		}
+		client.configState_getValues = lambda **kwargs: {}  # ty: ignore[missing-attribute]
 		return client
 
 	with patch("opsipxeconfd.template.get_service_connection", mock_get_service_connection):

@@ -43,20 +43,8 @@ def test_setup_grub_cfg(tmp_path: Path) -> None:
 
 	def mock_get_service_connection() -> ServiceClient:
 		client = ServiceClient()
-		setattr(
-			client,
-			"host_getObjects",
-			lambda **kwargs: [
-				OpsiDepotserver(
-					id=depot_id,
-				)
-			],
-		)
-		setattr(
-			client,
-			"configState_getValues",
-			lambda **kwargs: config_state_values,
-		)
+		client.host_getObjects = lambda **kwargs: [OpsiDepotserver(id=depot_id)]  # ty: ignore[missing-attribute]
+		client.configState_getValues = lambda **kwargs: config_state_values  # ty: ignore[missing-attribute]
 		return client
 
 	with (

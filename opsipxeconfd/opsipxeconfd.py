@@ -9,7 +9,6 @@ import secrets
 from datetime import datetime
 from pathlib import Path
 from socket import AF_UNIX, SOCK_STREAM, socket
-from socket import error as socket_error
 from threading import Lock, Thread
 from time import time
 from typing import Any
@@ -99,8 +98,8 @@ class Opsipxeconfd(Thread):
 			try:
 				logger.debug("Stopping %s", pcw)
 				pcw.stop()
-			except Exception as err:
-				logger.error("Failed to stop %s: %s", pcw, err, exc_info=True)
+			except Exception:
+				logger.exception("Failed to stop %s", pcw)
 
 		for pcw in self._pxe_config_writers:
 			logger.debug("Waiting for %s to stop", pcw)
@@ -111,7 +110,7 @@ class Opsipxeconfd(Thread):
 		if self._socket:
 			try:
 				self._socket.close()
-			except Exception as err:
+			except Exception as err:  # noqa: BLE001
 				logger.error("Failed to close socket: %s", err)
 
 	def reload(self) -> None:
@@ -187,14 +186,14 @@ class Opsipxeconfd(Thread):
 		assert self._socket
 		try:
 			sock, _ = self._socket.accept()
-		except socket_error as err:
+		except OSError as err:
 			if not self._running:
 				return
 			if err.args[0] == "timed out" or err.args[0] == 11:
 				return
 
 			logger.debug("Socket error: %s", err)
-			raise err
+			raise
 
 		logger.info("Client #%d connected to socket %s", len(self._client_connections) + 1, self.config["port"])
 
@@ -205,8 +204,8 @@ class Opsipxeconfd(Thread):
 				self._client_connections.append(client_connection)
 			client_connection.start()
 			logger.debug("Connection %s started.", client_connection.name)
-		except Exception as err:
-			logger.error("Failed to create control connection: %s", err, exc_info=True)
+		except Exception:
+			logger.exception("Failed to create control connection")
 
 			if client_connection:
 				with self._client_connection_lock:
@@ -234,7 +233,7 @@ class Opsipxeconfd(Thread):
 					self._get_connection()
 				logger.notice("opsipxeconfd main thread exiting...")
 			except Exception as err:
-				logger.error(err, exc_info=True)
+				logger.exception("Unexpected error in main thread")
 				self.error = str(err)
 			finally:
 				self.service.disconnect()
@@ -262,7 +261,7 @@ class Opsipxeconfd(Thread):
 					pass  # Connection not in list
 
 			logger.debug("ClientConnection '%s' removed", connection.name)
-		except Exception as err:
+		except Exception as err:  # noqa: BLE001
 			logger.error("Failed to remove ClientConnection: %s", err)
 
 	def pxe_config_writer_callback(self, pcw: PXEConfigWriter) -> None:
@@ -286,19 +285,18 @@ class Opsipxeconfd(Thread):
 				except ValueError:
 					pass  # Writer not in list
 			logger.debug("PXE config writer removed")
-		except Exception as err:
+		except Exception as err:  # noqa: BLE001
 			logger.error("Failed to remove PXE config writer: %s", err)
 
 		try:
-			product_on_client: ProductOnClient = sorted(
-				self.service.productOnClient_getObjects(  # ty: ignore[unresolved-attribute]
+			product_on_client: ProductOnClient = max(
+				self.service.productOnClient_getObjects(  # ty: ignore[missing-attribute]
 					productType="NetbootProduct",
 					clientId=pcw.host_id,
 					productId=pcw.product_id,
 				),
 				key=lambda poc: poc.modificationTime or "",
-				reverse=True,
-			)[0]
+			)
 		except IndexError as err:
 			logger.warning("No ProductOnClient found for host '%s' and product '%s': %s", pcw.host_id, pcw.product_id, err)
 			return
@@ -307,7 +305,7 @@ class Opsipxeconfd(Thread):
 		if product_on_client.actionRequest != "always":
 			product_on_client.setActionRequest("none")
 
-		self.service.productOnClient_updateObjects([product_on_client])  # ty: ignore[unresolved-attribute]
+		self.service.productOnClient_updateObjects([product_on_client])  # ty: ignore[missing-attribute]
 
 	def status(self) -> str:
 		"""
@@ -341,9 +339,9 @@ class Opsipxeconfd(Thread):
 	def remove_boot_configuration(self, host_id: str) -> str:
 		try:
 			self._remove_current_config_writers(host_id)
-		except Exception as err:
-			logger.error(err, exc_info=True)
-			raise err
+		except Exception:
+			logger.exception("Failed to remove boot configuration for %s", host_id)
+			raise
 		return "Boot configuration removed"
 
 	def update_boot_configuration(self, host_id: str) -> str:
@@ -364,7 +362,7 @@ class Opsipxeconfd(Thread):
 			self._remove_current_config_writers(host_id)
 
 			try:
-				host: OpsiClient = self.service.host_getObjects(id=host_id)[0]  # ty: ignore[unresolved-attribute]
+				host: OpsiClient = self.service.host_getObjects(id=host_id)[0]  # ty: ignore[missing-attribute]
 			except IndexError:
 				logger.info("Host %r not found", host_id)
 				return "Boot configuration updated"
@@ -374,7 +372,7 @@ class Opsipxeconfd(Thread):
 				return "Boot configuration updated"
 
 			try:
-				product_on_client = self.service.productOnClient_getObjects(  # ty: ignore[unresolved-attribute]
+				product_on_client = self.service.productOnClient_getObjects(  # ty: ignore[missing-attribute]
 					productType="NetbootProduct",
 					clientId=host_id,
 					actionRequest=["setup", "uninstall", "update", "always", "once", "custom"],
@@ -387,7 +385,7 @@ class Opsipxeconfd(Thread):
 
 			logger.debug("Searching for product '%s' on depot '%s'", product_on_client.productId, depot_id)
 			try:
-				product_on_depot = self.service.productOnDepot_getObjects(  # ty: ignore[unresolved-attribute]
+				product_on_depot = self.service.productOnDepot_getObjects(  # ty: ignore[missing-attribute]
 					productType="NetbootProduct", productId=product_on_client.productId, depotId=depot_id
 				)[0]
 			except IndexError:
@@ -395,7 +393,7 @@ class Opsipxeconfd(Thread):
 				return "Boot configuration updated"
 
 			try:
-				product = self.service.product_getObjects(  # ty: ignore[unresolved-attribute]
+				product = self.service.product_getObjects(  # ty: ignore[missing-attribute]
 					type="NetbootProduct",
 					id=product_on_depot.productId,
 					productVersion=product_on_depot.productVersion,
@@ -428,7 +426,7 @@ class Opsipxeconfd(Thread):
 				logger.info("Using one time password for host %r", host_id)
 				otp = secrets.token_hex(16)
 				# Only send needed attributes to prevent a loop
-				self.service.host_updateObjects([OpsiClient(id=host.id, oneTimePassword=otp)])  # ty: ignore[unresolved-attribute]
+				self.service.host_updateObjects([OpsiClient(id=host.id, oneTimePassword=otp)])  # ty: ignore[missing-attribute]
 				context.opsi_linux_bootimage.additional_cmdline_params["otp"] = otp
 			else:
 				logger.info("Using OPSI host key for host %r", host_id)
@@ -469,7 +467,7 @@ class Opsipxeconfd(Thread):
 		except Exception as err:
 			logger.error(err)
 			logger.debug(err, exc_info=True)
-			raise err
+			raise
 
 	def _remove_current_config_writers(self, host_id: str) -> None:
 		"""

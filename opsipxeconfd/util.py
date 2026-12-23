@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Callable, Generator
 from contextlib import closing, contextmanager
 from pathlib import Path
 from shlex import split as shlex_split
 from socket import socket
 from threading import Thread
-from typing import TYPE_CHECKING, Callable, Generator
+from typing import TYPE_CHECKING
 
 import psutil
 from opsi.logging import get_logger
@@ -52,7 +53,7 @@ def ensure_not_already_running(process_name: str | None = None) -> None:
 				if proc.pid != our_pid and proc.pid not in ignore_pids:
 					other_pid = proc.pid
 					break
-	except Exception as err:
+	except Exception as err:  # noqa: BLE001
 		logger.debug("Check for running processes failed: %s", err)
 
 	if other_pid:
@@ -66,7 +67,7 @@ logger = get_logger()
 
 
 @contextmanager
-def pid_file(pid_file_path: str | Path) -> Generator[None, None, None]:
+def pid_file(pid_file_path: str | Path) -> Generator[None]:
 	"""
 	Maintain temporary PID file.
 
@@ -92,7 +93,7 @@ def pid_file(pid_file_path: str | Path) -> Generator[None, None, None]:
 				logger.debug("Removing pid file '%s'", pid_file_path)
 				pid_file_path.unlink()
 				logger.info("Removed pid file '%s'", pid_file_path)
-			except Exception as err:
+			except Exception as err:  # noqa: BLE001
 				logger.error("Failed to remove pid file '%s': %s", pid_file_path, err)
 
 
@@ -156,12 +157,12 @@ class StartupTask(Thread):
 
 					try:
 						self._opsipxeconfd.update_boot_configuration(client_id)
-					except Exception as err:
+					except Exception as err:  # noqa: BLE001
 						logger.error("Failed to update PXE boot config for client '%s': %s", client_id, err)
 
 			logger.notice("Finished setting initial boot configurations")
-		except Exception as err:
-			logger.error(err, exc_info=True)
+		except Exception:
+			logger.exception("Failed to set initial boot configurations")
 		finally:
 			self._running = False
 
@@ -229,7 +230,7 @@ class ClientConnection(Thread):
 
 				try:
 					self._socket.send(result.encode("utf-8"))
-				except Exception as err:
+				except Exception as err:  # noqa: BLE001
 					logger.warning("Sending result over socket failed: '%s'", err)
 			finally:
 				if self._running and self._callback:
@@ -282,7 +283,7 @@ class ClientConnection(Thread):
 				return self._opsipxeconfd.remove_boot_configuration(to_host_id(arguments[0]))
 
 			raise ValueError(f"Command '{cmd}' not supported")
-		except Exception as err:
+		except Exception as err:  # noqa: BLE001
 			logger.error("Processing command '%s' failed: %s", cmd, err)
 			return f"{ERROR_MARKER}: {err}"
 			return f"{ERROR_MARKER}: {err}"
